@@ -1,8 +1,8 @@
 return {
   "yetone/avante.nvim",
 
-  -- To edit the Avante sidebar
-  -- ===========================
+  -- To edit and save the Avante sidebar
+  -- ====================================
   -- e.g. you want to delete selected generated output but keep useful history,
   -- put the cursor into the sidebar then:
   --   :setlocal modifiable
@@ -10,18 +10,18 @@ return {
   --
   -- Optional: For above, add a keymap to conf (init.lua or Avante setup)
   -- to quickly unlock/lock the current buffer:
-  --vim.keymap.set("n", "<leader>um", function()
-  --  vim.bo.modifiable = not vim.bo.modifiable
-  --  print("Buffer modifiable: " .. tostring(vim.bo.modifiable))
-  --end, { desc = "Toggle buffer modifiable" })
+  --    vim.keymap.set("n", "<leader>um", function()
+  --      vim.bo.modifiable = not vim.bo.modifiable
+  --     print("Buffer modifiable: " .. tostring(vim.bo.modifiable))
+  --    end, { desc = "Toggle buffer modifiable" })
   --
-  -- To fix the E382: Cannot write, 'buftype' option is set error in Vim,
+  -- When you come to save, to fix the "E382: Cannot write, 'buftype' option is set error in Vim"
   -- reset the buffer type to normal with: ':set buftype=' (then save).
 
   -- Building from src
   -- ===================
   -- DM: I had to force avante to build from source
-  -- AI says: Prebuilt binary downloads often fail due to network restrictions, system architecture
+  -- AI: Prebuilt binary downloads often fail due to network restrictions, system architecture
   -- mismatches, or missing libc dependencies. Compiling directly from source using Cargo fixes this.
   -- Open your terminal and navigate to your avante.nvim plugin installation directory:
   --   For lazy.nvim: `cd ~/.local/share/nvim/lazy/avante.nvim`
@@ -36,10 +36,24 @@ return {
   build = vim.fn.has("win32") ~= 0 and "powershell -ExecutionPolicy Bypass -File Build.ps1 -BuildFromSource false"
     or "make BUILD_FROM_SOURCE=true", -- Forces building locally with cargo
   event = "VeryLazy",
+
+  -- Overrides the LazyVim ai.avante extra's keymap, which still uses the
+  -- deprecated :AvanteToggle command.
+  keys = {
+    {
+      "<leader>at",
+      function()
+        require("avante").toggle()
+      end,
+      desc = "Toggle Avante",
+    },
+  },
+
   opts = {
     -- add any opts here
     -- this file can contain specific instructions for your project
     windows = {
+      width = 60, -- % of vim.o.columns (avante default is 30)
       edit = {
         border = "solid", -- Options: "rounded", "single", "double", "solid", etc.
       },
@@ -50,7 +64,40 @@ return {
 
     instructions_file = "avante.md",
     -- for example
-    provider = "gemini",
+    provider = "kiro",
+
+    -- acp_providers
+    -- ===================
+    -- lets avante.nvim register external agent CLIs that communicate via ACP (Agent Client Protocol, from Zed) over stdio instead of standard LLM HTTP APIs—avante spawns the command and exchanges JSON-RPC over stdin/stdout. Built-in examples are claude-code and gemini-cli, and here the user is defining a custom "kiro" provider that runs a kiro-cli command.
+    --
+    --
+    -- `acp_providers` registers external *agent* CLIs that Avante drives over the Agent Client Protocol (ACP, the JSON-RPC-over-stdio protocol Zed defined), instead of talking to a plain LLM HTTP endpoint like the entries under `providers`.
+    --
+    -- The difference matters:
+    --
+    -- - `providers = { claude = {...}, gemini = {...} }` — Avante sends chat-completion requests to an API endpoint and does the tool calling, file editing and context gathering itself.
+    -- - `acp_providers = { kiro = {...} }` — Avante spawns a subprocess (`~/.local/bin/kiro-cli acp`) and acts as the ACP *client*. The agent on the other end owns the session, the model choice, its own tools and permission prompts; Avante just renders the conversation and relays file/permission requests from the editor side.
+    --
+    --   Things to know:
+    -- - How it works: in ACP mode, avante doesn't send requests to a model API. It starts kiro-cli acp and passes the chat to it over stdin/stdout. Kiro runs its own agent
+    --   loop and tools, and avante shows the results. Your instructions_file, temperature and max_tokens settings don't apply to it.
+    -- - Choosing a model: on CLI 3.x, which uses the V3 agent engine, the --agent and --model flags of kiro-cli acp are ignored. From 3.5.0, a new session uses your
+    --   chat.defaultModel and chat.defaultAgent settings (kiro-cli settings chat.defaultModel <id>). You're on 3.4.0, so you'd need to upgrade for that. To use a named agent
+    --   config on the older V2 engine, use args = { "acp", "--agent-engine=v2", "--agent", "my-agent" }.
+    -- - If you get signed out: kiro-cli acp will return authentication-required errors. Run kiro-cli login in a terminal, then reopen the avante sidebar.
+
+    --
+    -- So in your config, `provider = "kiro"` selects the ACP entry, meaning the sidebar is a front-end for Kiro CLI running in ACP mode. That also explains why there's no `model` key in the `kiro` block: the model comes from Kiro CLI's own config, not from Avante. Avante's built-in ACP entries are `claude-code` and `gemini-cli`; yours follows the same shape, and `env = { ... }` is the other supported key if the agent process needs variables passed to it.
+    --
+    -- One consequence worth knowing: `:AvanteSwitchProvider` can move you between ACP and HTTP providers, but the Avante-side settings under `providers` (temperature, max_tokens, endpoint) have no effect while `kiro` is active.
+
+    acp_providers = {
+      ["kiro"] = {
+        command = vim.fn.expand("~/.local/bin/kiro-cli"),
+        args = { "acp" },
+      },
+    },
+
     providers = {
       -- If you add multiple blocks inside providers = { ... }, you can switch between
       -- them live inside Neovim at any time without restarting by running :AvanteSwitchProvider

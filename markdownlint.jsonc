@@ -1,0 +1,15 @@
+{
+  // Global markdownlint-cli2 rules, passed explicitly to every invocation
+  // from Neovim (see lua/plugins/markdownlint.lua).
+  //
+  // A project may still override these with its own .markdownlint-cli2.jsonc;
+  // --config only sets the *base* configuration.
+  "config": {
+    "MD022": false, // blanks-around-headings: headings must have a blank line above and below
+    "MD041": false, // for the first-line-h1 complaint
+    "MD032": false, // for blanks-around-lists
+    "MD013": false, // line length greater than 80 chars
+    "MD012": false, // no consecutive blank lines 
+    "MD009": false // no trailing white spaces 
+  }
+}
